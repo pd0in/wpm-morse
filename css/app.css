@@ -63,7 +63,8 @@ button { font: inherit; color: inherit; }
 .text:empty::before { content: attr(data-placeholder); color: var(--dim); font-weight: 400; font-size: 16px; font-family: -apple-system, system-ui, sans-serif; letter-spacing: 0; }
 .text .u { opacity: .45; text-decoration: underline dotted; }
 .text .fx { color: var(--blue); }
-.text .pro { color: var(--amber); }
+/* prosigns (<AR>, <KN>, <SK>): white and bold, also when unsure, so they stand out against the dark (Richard, 2 Dec 2026) */
+.text .pro, .text .pro.u { color: #fff; font-weight: 700; opacity: 1; }
 .text .guess { opacity: .4; }
 .jump { position: absolute; right: 10px; bottom: 10px; padding: 6px 12px; border-radius: 99px; border: 1px solid var(--blue); background: var(--bg); color: var(--blue); font-size: 14px; }
 
