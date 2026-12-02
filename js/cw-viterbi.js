@@ -52,6 +52,14 @@ const CAP = 1600; // blocks in the search window (8 s at 5 ms)
 const POLL = 40; // blocks between trace backs (0.2 s)
 const LAG_S = 1.0; // s: letters that ended longer ago than this (or LAG_DOTS dots) are final
 const LAG_DOTS = 9;
+// the end of an over (28 Nov 2026, Richard: "station is al klaar en dan moet de tekst nog op het scherm komen; in een
+// contest kom ik dan te laat"): once the path has been quiet this many dots after its last mark (a word space is 5),
+// nothing that comes later can change the letters before it, so they are final at once instead of after the lag
+// At the start of a transmission (the speed not yet known, see START_S) a word space is no end: the lanes still need
+// the next words (else "CQ TEST" became "MTMT Q TEST"), so there it must be quiet for QUIET_START_S.
+const QUIET_DOTS = 6;
+const QUIET_MIN_S = 0.15;
+const QUIET_START_S = 0.6;
 const START_S = 2.5; // s: the first letters of a transmission wait this long for the speed (unless it is known)
 const LANE_WPM = [5, 7, 10, 14, 20, 28, 40]; // the speeds searched side by side
 const LANE_SPAN = 1.22; // a lane follows the speed within this factor of its own
@@ -605,8 +613,17 @@ export class MorseViterbi {
     let lag = final ? 0 : this.#lag();
     // the start of a transmission, speed not yet known: the lanes need a few seconds to tell the speed apart
     const hinted = this.hint && this.abs <= this.hintUntil;
-    if (!final && !hinted && marks.length && this.done - (marks[0][0] + this.s0) < START_S / this.bd && this.lastEnd < marks[0][0] + this.s0) lag = this.len;
-    const until = this.len - lag;
+    const starting = !final && !hinted && marks.length && this.done - (marks[0][0] + this.s0) < START_S / this.bd && this.lastEnd < marks[0][0] + this.s0;
+    if (starting) lag = this.len;
+    let until = this.len - lag;
+    // only on a clear signal (the fast decoder gave the speed): in deep noise a fade looks like the end of an over
+    if (!final && hinted && marks.length) {
+      const lastM = marks[marks.length - 1][1];
+      // (the word space this sender uses, as learned from his gaps: Farnsworth and a hand key leave longer letter gaps)
+      const D = this.dotBlocks;
+      const need = starting ? QUIET_START_S / this.bd : Math.max(QUIET_DOTS * D, this.#wordGap(D, this.len - lastM) + D, QUIET_MIN_S / this.bd);
+      if (lastM > until && this.len - lastM >= need) until = lastM;
+    }
     if (!final) this.#measureKappa(marks, Math.floor(until));
     let cut = -1; // window index after the last final letter
     for (const x of letters) {

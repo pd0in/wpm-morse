@@ -31,7 +31,7 @@
 import { MORSE, MORSE_PROSIGNS, decodePattern } from './cw-decoder-tables.js';
 const PROSIGNS = MORSE_PROSIGNS;
 import { MorseViterbi } from './cw-viterbi.js';
-import { buildVocabulary, correctWord, heardReport } from './cw-context.js';
+import { buildVocabulary, correctWord, heardReport, splitDe, splitKnownCall } from './cw-context.js';
 
 export { MORSE, MORSE_PROSIGNS, decodePattern };
 
@@ -213,6 +213,15 @@ export class CwDecoder {
 
   get locked() {
     return this.lock !== null;
+  }
+
+  // Where the pitch finder looks (Hz); no arguments = the whole 300-1100 Hz. The meetscan (1 Dec 2026) looks only in
+  // the 500 Hz filter around the radio's CW pitch: on its recordings that read 18 spotted calls instead of 16, a
+  // narrower window or a locked pitch did not read more. Starts the signal state again (as resync).
+  setRange(minHz, maxHz) {
+    this.minPitch = Number(minHz) || 300;
+    this.maxPitch = Number(maxHz) || 1100;
+    if (this.sr) this.resync();
   }
 
   // Current state for a display.
@@ -553,6 +562,7 @@ export class CwDecoder {
       }
       if (this.pitchCandN >= 5) {
         this.#vitReset(); // another station
+        this.#forgetSpeed(); // ... with its own speed (Richard, 28 Nov 2026: after a 10 WPM station a 35 WPM one stayed "H5E S")
         this.#tune(f);
         this.pitchCand = null;
         this.#clearDetector();
@@ -789,7 +799,7 @@ export class CwDecoder {
 
   // A word from the Viterbi decoder is complete: checked against the context (cw-context.js), then shown.
   #wordDone() {
-    const w = this.wordBuf.splice(0);
+    let w = this.wordBuf.splice(0);
     if (w.length && this.vocabFn) {
       let fixed = null;
       try {
@@ -797,7 +807,25 @@ export class CwDecoder {
           this.vocab = buildVocabulary(this.vocabFn() || []);
           this.vocabAt = Date.now();
         }
-        fixed = correctWord(w, this.vocab);
+        // "DEF5JDG": DE and the call heard as one word (cw-context.js splitDe): DE first, then the call as its own word
+        const de = splitDe(w, this.vocab);
+        // "IT9SKYIT9SK": a known call inside a longer word gets its own word (cw-context.js splitKnownCall)
+        const known = de ? null : splitKnownCall(w, this.vocab);
+        if (known) {
+          const sp = () => this.#emit({ ch: ' ', pattern: '', confidence: 1 });
+          if (known.before.length) {
+            this.#emitLetters(known.before);
+            sp();
+          }
+          this.#emitLetters(known.call);
+          if (known.after.length) sp();
+          w = known.after;
+        } else if (de) {
+          this.#emitLetters(w.slice(0, 2));
+          this.#emit({ ch: ' ', pattern: '', confidence: 1 });
+          w = de.rest;
+          fixed = de.fixed;
+        } else fixed = correctWord(w, this.vocab);
       } catch {
         fixed = null;
       }
@@ -926,6 +954,15 @@ export class CwDecoder {
     }
   }
 
+  // Forget the speed (a new station). The speed is not only a number: the envelope window (0.7 dot, at most 80 ms)
+  // and the debounce follow it, so at 9 WPM the dots and spaces of a 35 WPM station melt into long marks that look
+  // slow again and the old speed holds itself (28 Nov 2026, contest weekend). Without history the window is short
+  // (START_WIN) until 6 marks of the new station have been measured.
+  #forgetSpeed() {
+    this.dot = null;
+    this.history = [];
+  }
+
   // Gap handling while a space is still going on: the letter is complete after 2 dots, the word after 5.
   #liveGap(endBlock) {
     const dot = this.dot || PRIOR_DOT;
@@ -937,6 +974,10 @@ export class CwDecoder {
       this.marksSinceQuiet = 0; // P4
       if (this.vit) this.vit.forgetHint();
     }
+    // After 6 s (or 24 dots) without a mark the speed is forgotten too: it may be another station on the same pitch
+    // (pitch locked, a pile-up on one frequency). Not at the 3 s gate close: a station calling CQ with pauses kept its
+    // speed better that way (measured on the own recordings, 28 Nov 2026).
+    if (this.history.length && (endBlock - this.lastMarkBlk) * this.blockDur > Math.max(6, 24 * dot)) this.#forgetSpeed();
     if (this.stage >= 2) return;
     const elapsed = (endBlock - this.runStart) * this.blockDur;
     if (this.stage === 0 && elapsed >= 2 * dot) {

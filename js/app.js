@@ -9,7 +9,7 @@ import { CwDecoder, textToElements } from './cw-decoder.js';
 import { signalNote, wpmDisplay } from './cw-signal.js';
 import { createFront } from './cw-front.js'; // de-reverb + level front end for the microphone (proef/ has the measurements)
 
-const VERSION = '2.0 (24 nov 2026)';
+const VERSION = '2.1 (2 dec 2026)';
 const FMIN = 250; // Hz shown in the waterfall; the decoder looks for a tone between 300 and 1100 Hz by itself
 const FMAX = 1150;
 const KEY = 'cwoor.';
