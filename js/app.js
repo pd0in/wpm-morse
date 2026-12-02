@@ -9,7 +9,7 @@ import { CwDecoder, textToElements } from './cw-decoder.js';
 import { signalNote, wpmDisplay } from './cw-signal.js';
 import { createFront } from './cw-front.js'; // de-reverb + level front end for the microphone (proef/ has the measurements)
 
-const VERSION = '2.1 (2 dec 2026)';
+const VERSION = '2.2 (2 dec 2026)';
 const FMIN = 250; // Hz shown in the waterfall; the decoder looks for a tone between 300 and 1100 Hz by itself
 const FMAX = 1150;
 const KEY = 'cwoor.';
@@ -711,3 +711,42 @@ sizeFall();
 if (demo) setNote('Demo: tik op Luister');
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+
+// Updates (Richard, 2 Dec 2026: "dat die automatisch update"). Opening the app online loads the newest files already
+// (sw.js: network first). But a phone keeps the app in memory: back in front, it would go on with the old version.
+// So: back in front (and every 30 min), versie.txt (written by zet-op-github.sh) is compared with VERSION. Newer and
+// not listening: the app reloads itself (the text is kept, see put('text')). Listening: a bar, tap to update, so
+// the decoder never stops in the middle of a QSO.
+let newVersion = '';
+function reloadNow() {
+  put('text', saved);
+  location.reload();
+}
+async function checkUpdate() {
+  if ((location.protocol !== 'https:' && location.hostname !== 'localhost') || demo || navigator.onLine === false) return;
+  try {
+    const r = await fetch(`versie.txt?t=${Date.now()}`, { cache: 'no-store' });
+    if (!r.ok) return;
+    const v = (await r.text()).trim();
+    if (!v || v.length > 60 || v === VERSION) return;
+    newVersion = v;
+    // once per new version: when the reload still brought the old code (a cache on the way), no loop but the bar
+    if (!running && get('reloadedFor', '') !== v) {
+      put('reloadedFor', v);
+      return reloadNow();
+    }
+    $('update').textContent = `Nieuwe versie ${v}: tik om bij te werken`;
+    $('update').hidden = false;
+  } catch {
+    /* offline or no answer: the next time */
+  }
+}
+$('update').addEventListener('click', () => {
+  if (running) stop();
+  reloadNow();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') checkUpdate();
+});
+setInterval(checkUpdate, 30 * 60 * 1000);
+setTimeout(checkUpdate, 3000);
