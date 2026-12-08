@@ -136,6 +136,60 @@ export function splitKnownCall(chars, vocab) {
   return { before: chars.slice(0, best.i), call: chars.slice(best.i, best.i + best.len), after: chars.slice(best.i + best.len) };
 }
 
+// A call glued to a contest or QSO word (Meetscan 6 Dec 2026, 31 of 167 near misses: "LZ4TXTEST", "CQDEDK9PY",
+// "TESTLZ4TX"): the word apart and the call apart, also before the call is known. Only these fixed words, and only when
+// what is left looks like a call. text: the letters of one word -> {cut: [i, j]} (the call is text.slice(i, j)) or null
+const GLUE_BEFORE = ['CQDE', 'TEST', 'CQ', 'DE'];
+const GLUE_AFTER = ['TEST'];
+export function splitGlued(text) {
+  const t = String(text || '');
+  for (const p of GLUE_BEFORE) {
+    if (!t.startsWith(p) || t.length - p.length < 4) continue;
+    const rest = t.slice(p.length);
+    const q = GLUE_AFTER.find((a) => rest.endsWith(a) && looksLikeCall(rest.slice(0, -a.length)));
+    if (q) return { cut: [p.length, t.length - q.length] };
+    if (looksLikeCall(rest)) return { cut: [p.length, t.length] };
+  }
+  for (const a of GLUE_AFTER) if (t.endsWith(a) && looksLikeCall(t.slice(0, -a.length))) return { cut: [0, t.length - a.length] };
+  return null;
+}
+
+// Calls the decoder read itself (Richard, 6 Dec 2026, Meetscan 5-6 Dec: "S57AJ S57AJ" read well, then "D I 57AJ" and
+// "Y2MM" for LY2MM: the first letter lost). learned: Map call -> {n, at}. A call read at least LEARN_MIN times in the
+// last LEARN_S seconds of audio counts as known; of two that look alike (one character apart, or one the end of the
+// other: S51DX and I51DX) only the one read most often. -> [{call, source: 'heard'}]
+export const LEARN_MIN = 3;
+export const LEARN_S = 300;
+const CALL_RE = /^(?=[A-Z0-9/]*\d)(?=[A-Z0-9/]*[A-Z])[A-Z0-9]{1,3}\d[A-Z0-9]{0,4}[A-Z](\/[A-Z0-9]{1,4})?$/;
+export function looksLikeCall(w) {
+  const x = String(w || '');
+  return x.length >= 4 && x.length <= 10 && CALL_RE.test(x);
+}
+const alike = (a, b) => {
+  if (a === b) return false;
+  if (a.endsWith(b) || b.endsWith(a)) return true;
+  if (a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) d++;
+  return d === 1;
+};
+export function learnedCalls(learned, now) {
+  const fresh = [...learned].filter(([, v]) => v.n >= LEARN_MIN && now - v.at <= LEARN_S);
+  return fresh.filter(([c, v]) => !fresh.some(([o, w]) => alike(c, o) && (w.n > v.n || (w.n === v.n && o > c)))).map(([c]) => ({ call: c, source: 'heard' }));
+}
+// A word that is a known call without its first one or two characters ("57AJ" for S57AJ, "Y2MM" for LY2MM):
+// the call, when exactly one known call ends like that. At least 3 characters with a digit.
+export function truncatedCall(text, vocab) {
+  const t = String(text || '');
+  if (t.length < 3 || !/\d/.test(t) || !/[A-Z]/.test(t) || !vocab || vocab.has(t)) return null;
+  const hits = [];
+  for (const v of vocab.values()) {
+    if (!v.call || v.word.length <= t.length || v.word.length - t.length > 2 || !v.word.endsWith(t)) continue;
+    hits.push(v.word);
+  }
+  return hits.length === 1 ? hits[0] : null;
+}
+
 // The report the other station gives: "UR RST 579", "UR 5NN", "RST 559 559", "TU 599". words: the last words heard
 // (strings). Returns '599' style (N = 9) or null.
 export function heardReport(words) {

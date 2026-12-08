@@ -31,7 +31,7 @@
 import { MORSE, MORSE_PROSIGNS, decodePattern } from './cw-decoder-tables.js';
 const PROSIGNS = MORSE_PROSIGNS;
 import { MorseViterbi } from './cw-viterbi.js';
-import { buildVocabulary, correctWord, heardReport, splitDe, splitKnownCall } from './cw-context.js';
+import { buildVocabulary, correctWord, heardReport, splitDe, splitKnownCall, learnedCalls, looksLikeCall, truncatedCall, splitGlued, LEARN_MIN } from './cw-context.js';
 
 export { MORSE, MORSE_PROSIGNS, decodePattern };
 
@@ -156,6 +156,19 @@ function estimateDot(marks, prevDot) {
   return { dot: c < 2 * ref ? c : c / 3, certain: false };
 }
 
+const JOIN_MAX = 4; // words a call may be cut into and still be put back together (#wordDone)
+// The calls a cut call is put back into: every call in the context with a digit and at least 4 characters, and for a
+// call with a / its main part (SP9LEE for SP9LEE/P).
+function joinTargets(vocab) {
+  const out = [];
+  for (const v of vocab.values()) {
+    if (!v.call || !/\d/.test(v.word) || v.word.length < 4) continue;
+    out.push(v.word);
+    const main = v.word.split('/').sort((a, b) => b.length - a.length)[0];
+    if (main !== v.word && main.length >= 4 && /\d/.test(main) && /[A-Z]/.test(main)) out.push(main);
+  }
+  return out;
+}
 const FAST_KEEP_CONF = 0.6; // fast characters at least this sure are kept when the Viterbi decoder stays silent
 
 export class CwDecoder {
@@ -192,6 +205,10 @@ export class CwDecoder {
   reset() {
     this.text = '';
     this.chars = [];
+    this.held = []; // call pieces held back (#wordDone)
+    this.heldAt = 0;
+    this.learned = new Map(); // calls read in this text: call -> {n, at (s of audio)} (cw-context.js learnedCalls)
+    this.audioS = 0;
     this.#vitReset();
     this.#resetSignal();
     if (this.sr) this.#init(this.sr);
@@ -248,6 +265,13 @@ export class CwDecoder {
     if (sampleRate && sampleRate !== this.sr) this.#init(sampleRate);
     if (!this.sr) throw new Error('CwDecoder: sampleRate ontbreekt');
     for (let i = 0; i < samples.length; i++) this.#sample(samples[i]);
+    this.audioS += samples.length / this.sr;
+  }
+
+  // The calls the context gives (spots, log line, own call) plus the calls this decoder read clearly itself (6 Dec 2026)
+  #ctxCalls() {
+    const base = (this.vocabFn && this.vocabFn()) || [];
+    return base.concat(learnedCalls(this.learned, this.audioS));
   }
 
   // ----- setup -----
@@ -775,6 +799,8 @@ export class CwDecoder {
       this.vit.fOff = 0;
     }
     const got = this.vit.take();
+    // held call pieces (see #wordDone): out after a pause of a few seconds without a new word
+    if (this.held.length && !got.length && this.vit.abs - this.heldAt > (2.5 + 7 * (this.dot || PRIOR_DOT)) / this.blockDur) this.#flushHeld();
     if (!got.length) {
       // fast guesses the Viterbi decoder did not confirm within a few seconds were noise (or it will not show them)
       if (!this.wordBuf.length && this.live.length && this.vit.abs - this.live[0].at > (2.5 + 3 * (this.dot || PRIOR_DOT)) / this.blockDur) {
@@ -797,14 +823,113 @@ export class CwDecoder {
     this.#pending();
   }
 
-  // A word from the Viterbi decoder is complete: checked against the context (cw-context.js), then shown.
+  // A word from the Viterbi decoder is complete. A call that came out in pieces ("E A1E YL" for EA1EYL, measured on
+  // the Meetscan recordings of 1-4 Dec 2026: 4 of 100 stations read only like this) is put back together: a word that
+  // is the start of a call in the context (a spot on the frequency, the log line, your own call) is held back, and the
+  // next words are added as long as they still fit; when they make the whole call, it is shown as one word.
+  // Otherwise the held words go out as they were heard (one word later). Never more than JOIN_MAX words.
   #wordDone() {
-    let w = this.wordBuf.splice(0);
+    const w = this.wordBuf.splice(0);
+    if (!this.vocabFn || !w.length) return this.#wordOut(w);
+    let targets = [];
+    try {
+      if (!this.vocab || Date.now() - this.vocabAt > 2000) {
+        this.vocab = buildVocabulary(this.#ctxCalls());
+        this.vocabAt = Date.now();
+      }
+      targets = joinTargets(this.vocab);
+    } catch {
+      targets = [];
+    }
+    const text = (cs) => cs.map((c) => c.ch).join('');
+    const plain = (cs) => cs.every((c) => c.pattern && c.ch.length === 1);
+    if (!targets.length || !plain(w)) {
+      this.#flushHeld();
+      return this.#wordOut(w);
+    }
+    if (this.held.length) {
+      const joined = this.held.map(text).join('') + text(w);
+      if (targets.includes(joined)) {
+        const all = this.held.flat().concat(w);
+        this.held = [];
+        this.#apart();
+        return this.#wordOut(all);
+      }
+      if (this.held.length < JOIN_MAX - 1 && targets.some((t) => t.length > joined.length && t.startsWith(joined))) {
+        this.held.push(w);
+        this.heldAt = this.vit.abs;
+        return;
+      }
+      this.#flushHeld();
+    }
+    const one = text(w);
+    // a call right after letters kept from the fast decoder (no space between: "SP" + "SP9LEE/P" gave SPSP9LEE/P,
+    // "EA" + "EA1EYL" gave EAEA1EYL on the Meetscan recordings): its own word
+    if (targets.some((t) => one === t || one.startsWith(t) || t.startsWith(one))) this.#apart();
+    if (!targets.includes(one) && targets.some((t) => t.length > one.length && t.startsWith(one))) {
+      this.held = [w];
+      this.heldAt = this.vit.abs;
+      return;
+    }
+    // the start of the call glued to the end of a word ("…ZDE9J2" then "BO" for 9J2BO): the word goes out without it
+    // and the start of the call is held (at least 3 characters with a digit, so it is not just any ending)
+    if (!targets.some((t) => one.includes(t))) {
+      for (let k = Math.min(one.length - 1, 12); k >= 3; k--) {
+        const tail = one.slice(-k);
+        if (!/\d/.test(tail) || !targets.some((t) => t.length > k && t.startsWith(tail))) continue;
+        this.#wordOut(w.slice(0, w.length - k));
+        this.held = [w.slice(w.length - k)];
+        this.heldAt = this.vit.abs;
+        return;
+      }
+    }
+    this.#wordOut(w);
+  }
+
+  // a call right after letters kept from the fast decoder (no space between): a space first, so the call is its own word
+  #apart() {
+    const last = this.chars[this.chars.length - 1];
+    if (last && last.fast && last.ch !== ' ') this.#emit({ ch: ' ', pattern: '', confidence: 1 });
+  }
+
+  // held pieces that did not become a call: shown as heard
+  #flushHeld() {
+    const h = this.held;
+    this.held = [];
+    for (const x of h) this.#wordOut(x);
+  }
+
+  // A word is complete: checked against the context (cw-context.js), then shown.
+  #wordOut(w) {
+    // a prosign is a word of its own (Meetscan 6 Dec 2026: "IN3GYO<AR>" three times, so the call was never learned)
+    if (w.length > 1 && w.some((c) => c.ch.length > 1)) {
+      let seg = [];
+      for (const c of w) {
+        if (c.ch.length > 1) {
+          if (seg.length) this.#wordOut(seg);
+          this.#wordOut([c]);
+          seg = [];
+        } else seg.push(c);
+      }
+      if (seg.length) this.#wordOut(seg);
+      return;
+    }
+    // a call glued to CQ, DE or TEST ("LZ4TXTEST", "CQDEDK9PY"): each its own word (cw-context.js splitGlued)
+    if (w.length > 5 && this.vocabFn) {
+      const g = splitGlued(w.map((c) => c.ch).join(''));
+      if (g) {
+        const [i, j] = g.cut;
+        if (i) this.#wordOut(w.slice(0, i));
+        this.#wordOut(w.slice(i, j));
+        if (j < w.length) this.#wordOut(w.slice(j));
+        return;
+      }
+    }
     if (w.length && this.vocabFn) {
       let fixed = null;
       try {
         if (!this.vocab || Date.now() - this.vocabAt > 2000) {
-          this.vocab = buildVocabulary(this.vocabFn() || []);
+          this.vocab = buildVocabulary(this.#ctxCalls());
           this.vocabAt = Date.now();
         }
         // "DEF5JDG": DE and the call heard as one word (cw-context.js splitDe): DE first, then the call as its own word
@@ -825,9 +950,22 @@ export class CwDecoder {
           this.#emit({ ch: ' ', pattern: '', confidence: 1 });
           w = de.rest;
           fixed = de.fixed;
-        } else fixed = correctWord(w, this.vocab);
+        } else fixed = correctWord(w, this.vocab) || truncatedCall(w.map((c) => c.ch).join(''), this.vocab);
       } catch {
         fixed = null;
+      }
+      // a call read clearly: learned, so a later broken repeat can be put right
+      // (Meetscan 5-6 Dec 2026: "S57AJ S57AJ" and then "D I 57AJ", "LY2MM" and then "Y2MM")
+      // (what was heard counts, also when it was put right: so the right call overtakes a wrong one, SM0Q over IM0Q)
+      if (w.length) {
+        const heard = w.map((c) => c.ch).join('');
+        if (looksLikeCall(heard)) {
+          const o = this.learned.get(heard) || { n: 0, at: 0 };
+          o.n++;
+          o.at = this.audioS;
+          this.learned.set(heard, o);
+          if (o.n === LEARN_MIN) this.vocab = null; // the context changes: build it again
+        }
       }
       if (fixed) {
         const heard = w.map((c) => c.ch).join('');
@@ -907,6 +1045,7 @@ export class CwDecoder {
     this.vit.flush();
     this.#vitTake();
     if (this.wordBuf.length) this.#wordDone();
+    this.#flushHeld();
     this.live = [];
     this.#pending();
   }
