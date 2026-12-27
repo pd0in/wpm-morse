@@ -51,7 +51,7 @@
  "bin_hi": 56,
  "env_bins": 5,
  "stride": 4,
- "bron": "real4 -> finetune3.py with all 373 training recordings of 25/26 Dec 2026, text by DeepCW (MIT, e04)",
+ "bron": "real5 -> finetune4.py (= ? . , / in the texts), averaged weights, night recordings 25/26 Dec 2026 with text by DeepCW (MIT, e04)",
  "pad": 100,
  "decoder": "toon"
 }
