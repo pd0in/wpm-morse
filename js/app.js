@@ -7,9 +7,10 @@
 // ?demo plays a made-up QSO with noise through the same chain instead of the microphone (for testing on a Mac).
 import { CwDecoder, textToElements } from './cw-decoder.js';
 import { signalNote, wpmDisplay } from './cw-signal.js';
+import { createTextEngine, USER_ENGINE } from './cw-engine-choice.js'; // the neural decoder of DX Station (its own worker)
 import { createFront } from './cw-front.js'; // de-reverb + level front end for the microphone (proef/ has the measurements)
 
-const VERSION = '2.4 (8 dec 2026)';
+const VERSION = '2.5 (27 dec 2026)';
 const FMIN = 250; // Hz shown in the waterfall; the decoder looks for a tone between 300 and 1100 Hz by itself
 const FMAX = 1150;
 const KEY = 'cwoor.';
@@ -94,11 +95,36 @@ saved = get('text', '');
 if (saved) textEl.append(document.createTextNode(saved));
 
 // ---------- decoder ----------
+// Two decoders hear the same sound (Richard, 27 Dec 2026). The neural one of DX Station (deepcw/, 17 MB, loaded at the
+// first Luister) writes the text. The classic one always runs along for speed, tone and level, and writes the text while
+// the other is loading or when it cannot run here (old phone, no network, too slow).
+let neural = null;
+let neuralOn = false; // true: the neural decoder writes the text
+let neuralError = '';
 const decoder = new CwDecoder({
-  onChar: addChar,
-  onPending: setGuess,
+  onChar: (c) => !neuralOn && addChar(c),
+  onPending: (t) => !neuralOn && setGuess(t),
   symbols: cfg.symbols,
 });
+// the model writes = for the break sign; the setting decides what is shown
+const sign = (ch) => (ch === '=' && !cfg.symbols ? '<BT>' : ch);
+function startNeural() {
+  if (neural && (neural.state !== 'fout' || /traag/.test(neuralError))) return; // too slow stays too slow; a failed download is tried again
+  neural = createTextEngine(USER_ENGINE, {
+    onChar: (c) => addChar({ ...c, ch: sign(c.ch) }),
+    onPending: (t) => neuralOn && setGuess(t.replace(/=/g, sign)),
+    onState: (st, error) => {
+      if (st === 'aan' && !neuralOn) {
+        decoder.flush(); // what the classic decoder was still reading, before the other takes over
+        decoder.resync();
+      }
+      if (st !== 'laden') setGuess('');
+      neuralOn = st === 'aan';
+      neuralError = error || '';
+      if (st === 'fout') console.warn(`CW-tekst: overgeschakeld: ${error}`);
+    },
+  });
+}
 decoder.setVocabulary(() => (cfg.call ? [{ call: cfg.call, source: 'own' }] : []));
 if (cfg.pitch) decoder.setPitch(cfg.pitch);
 
@@ -285,7 +311,11 @@ async function start() {
         skip -= b.length;
         return;
       }
-      decoder.process(front ? front.process(b) : b, rate); // after keep(): the shared recording stays raw
+      const heard = front ? front.process(b) : b; // after keep(): the shared recording stays raw
+      decoder.process(heard, rate);
+      // the front end also helps the neural decoder against room reverb (proef/bench-engine3.mjs). Only once it is loaded:
+      // else it would write again what the classic decoder already wrote.
+      if (neuralOn) neural.audio(heard, rate, decoder.status.pitch || 0);
       fed += b.length;
     };
     analyser = ctx.createAnalyser();
@@ -296,6 +326,7 @@ async function start() {
     analyser.connect(mute);
     nodes.push(src, tap, analyser);
     decoder.resync();
+    startNeural();
     running = true;
     setState(demo ? 'demo' : 'luistert', 'on');
     if (!demo && !rawMic) setNote('Let op: microfoon met ruisonderdrukking');
@@ -341,6 +372,7 @@ function cleanup() {
 
 function stop(msg) {
   decoder.flush();
+  if (neuralOn) neural.finish();
   cleanup();
   setGuess('');
   setState('uit');
@@ -484,6 +516,7 @@ function drawMarker() {
 function applyPitch(hz) {
   decoder.setPitch(hz || null);
   if (front) front.setPitch(hz || null);
+  if (neuralOn) neural.finish(); // another station: its text starts anew
   decoder.resync();
 }
 fall.addEventListener('click', (e) => {
@@ -647,8 +680,10 @@ $('cog').addEventListener('click', () => {
   $('wake').checked = cfg.wake;
   $('showfall').checked = cfg.fall;
   $('symbols').checked = cfg.symbols;
+  const time = neural && neural.takeTime();
+  const reading = time ? ` Lezen: ${time.avg} ms per keer (hoogstens ${time.max}).` : neuralError ? ` Reservedecoder: ${neuralError}.` : '';
   const diag = running ? ` Audio: ${ctx.state}, ${ctx.sampleRate} Hz, ${Math.round(fed / ctx.sampleRate)} s gelezen, piek ${Math.round(peakDb)} dBFS, microfoon ${rawMic ? 'zuiver' : 'met bewerking'}.` : '';
-  $('ver').textContent = `WPM Morse by PD0IN ${VERSION}. Decoder uit DX Station V3.${diag}`;
+  $('ver').textContent = `WPM Morse by PD0IN ${VERSION}. Decoder uit DX Station V3.${diag}${reading}`;
   dlg.showModal();
 });
 // Small / Medium / Large (Richard, 18 Nov 2026)
@@ -683,7 +718,7 @@ $('symbols').addEventListener('change', () => {
 });
 
 // for checking in the browser console: is all audio reaching the decoder?
-window.cwOor = { decoder, health: () => ({ fed, seconds: ctx ? ctx.currentTime : 0, rate: ctx ? ctx.sampleRate : 0, peakDb }) };
+window.cwOor = { decoder, neural: () => ({ on: neuralOn, error: neuralError, time: neural && neural.takeTime() }), health: () => ({ fed, seconds: ctx ? ctx.currentTime : 0, rate: ctx ? ctx.sampleRate : 0, peakDb }) };
 
 // Toonhoogte: Automatisch / Vast op ... Hz
 function showPitchCfg() {
