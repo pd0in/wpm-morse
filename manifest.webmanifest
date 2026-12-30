@@ -1,7 +1,7 @@
 {
   "name": "WPM Morse by PD0IN",
   "short_name": "WPM Morse",
-  "description": "CW (morse) lezen via de microfoon, met de decoder van DX Station (PD0IN)",
+  "description": "CW (morse) lezen via de microfoon, by PD0IN",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -3,7 +3,6 @@
 // the phone: Dutch on a Dutch phone, English on all others. The choice in the settings goes first.
 // Check that nothing is missing: node proef/taal.test.mjs
 export const EN = {
-  'by PD0IN · decoder van DX Station': 'by PD0IN · decoder from DX Station',
   'Trakteer me op een kop koffie, een bier of een whisky': 'Treat me to a coffee, a beer or a whisky',
   'Buy Me a Coffee: steun WPM Morse': 'Buy Me a Coffee: support WPM Morse',
   uit: 'off',
@@ -116,7 +115,6 @@ export const EN = {
   Leeg: 'Empty',
   'Demo: tik op Luisteren': 'Demo: tap Listen',
   'Nieuwe versie {v}: tik om bij te werken': 'New version {v}: tap to update',
-  'Decoder uit DX Station V3.': 'Decoder from DX Station V3.',
   'Lezen: {avg} ms per keer (hoogstens {max}).': 'Reading: {avg} ms each time ({max} at most).',
   'Reservedecoder: {fout}.': 'Backup decoder: {fout}.',
   'telefoon te traag': 'phone too slow',

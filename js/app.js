@@ -16,7 +16,7 @@ import { countVisit } from './teller.js'; // a count per country
 import { pickLang, setLang, t, translatePage } from './taal.js'; // Dutch / English
 import { createFront } from './cw-front.js'; // de-reverb + level front end for the microphone (proef/ has the measurements)
 
-const VERSION = '2.8 (30 dec 2026)';
+const VERSION = '2.8.1 (30 dec 2026)';
 const FMIN = 250; // Hz shown in the waterfall; the decoder looks for a tone between 300 and 1100 Hz by itself
 const FMAX = 1150;
 const KEY = 'cwoor.';
@@ -705,7 +705,7 @@ $('cog').addEventListener('click', () => {
   const time = neural && neural.takeTime();
   const reading = time ? ` ${t('Lezen: {avg} ms per keer (hoogstens {max}).', time)}` : neuralError ? ` ${t('Reservedecoder: {fout}.', { fout: /traag/.test(neuralError) ? t('telefoon te traag') : neuralError })}` : '';
   const diag = running ? ` ${t('Audio: {staat}, {hz} Hz, {s} s gelezen, piek {db} dBFS, microfoon {mic}.', { staat: ctx.state, hz: ctx.sampleRate, s: Math.round(fed / ctx.sampleRate), db: Math.round(peakDb), mic: t(rawMic ? 'zuiver' : 'met bewerking') })}` : '';
-  $('ver').textContent = `WPM Morse by PD0IN ${VERSION}. ${t('Decoder uit DX Station V3.')}${diag}${reading}`;
+  $('ver').textContent = `WPM Morse by PD0IN ${VERSION}.${diag}${reading}`;
   dlg.showModal();
 });
 // Small / Medium / Large (Richard, 18 Nov 2026)
