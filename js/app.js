@@ -6,12 +6,17 @@
 // the Viterbi decoder for weak signals). An AnalyserNode beside it feeds the waterfall.
 // ?demo plays a made-up QSO with noise through the same chain instead of the microphone (for testing on a Mac).
 import { CwDecoder, textToElements } from './cw-decoder.js';
-import { signalNote, wpmDisplay } from './cw-signal.js';
+import { signalNote, wpmDisplay, createQualityTracker } from './cw-signal.js';
+import { createSignalLed } from './cw-signal-led.js'; // the LED bar of DX Station
+import { createMarkup } from './opmaak.js'; // colours and lines in the text, as in DX Station
+import { applyTheme, fallColor, themeOf } from './thema.js'; // the themes of DX Station
 import { createTextEngine, USER_ENGINE } from './cw-engine-choice.js'; // the neural decoder of DX Station (its own worker)
+import { initRegistration } from './aanmelden.js'; // callsign and e-mail at the first start
+import { countVisit } from './teller.js'; // a count per country
 import { pickLang, setLang, t, translatePage } from './taal.js'; // Dutch / English
 import { createFront } from './cw-front.js'; // de-reverb + level front end for the microphone (proef/ has the measurements)
 
-const VERSION = '2.7 (30 dec 2026)';
+const VERSION = '2.8 (30 dec 2026)';
 const FMIN = 250; // Hz shown in the waterfall; the decoder looks for a tone between 300 and 1100 Hz by itself
 const FMAX = 1150;
 const KEY = 'cwoor.';
@@ -39,6 +44,7 @@ const cfg = {
   wake: get('wake', true),
   fall: get('fall', true),
   symbols: get('symbols', false),
+  theme: themeOf(get('theme', '')),
   lang: get('lang', 'auto'), // 'auto' = the language of the phone
   pitch: get('pitch', 0), // 0 = automatic, else the radio's CW pitch in Hz (19 Nov 2026)
 };
@@ -47,6 +53,9 @@ const lang = pickLang(cfg.lang, navigator.languages || [navigator.language]);
 setLang(lang);
 document.documentElement.lang = lang;
 translatePage(document.body);
+
+// ---------- theme ----------
+let look = applyTheme(cfg.theme); // the colours of the waterfall
 
 // ---------- text view ----------
 const textEl = $('text');
@@ -69,6 +78,7 @@ jump.addEventListener('click', () => {
   toBottom();
 });
 const MAX_SPANS = 3000;
+const markup = createMarkup(() => cfg.call);
 let saved = '';
 let saveT = 0;
 function addChar(c) {
@@ -79,6 +89,7 @@ function addChar(c) {
   if (c.fixed) s.classList.add('fx');
   if (guess.parentNode === textEl) guess.before(s);
   else textEl.append(s);
+  markup.add(s, c.ch);
   while (textEl.childNodes.length > MAX_SPANS) textEl.firstChild.remove();
   if (follow) toBottom();
   saved = (saved + c.ch).slice(-4000);
@@ -99,11 +110,16 @@ function plainText() {
 }
 // the text of last time
 saved = get('text', '');
-if (saved) textEl.append(document.createTextNode(saved));
+{
+  const old = saved;
+  saved = '';
+  for (const ch of old.match(/<[A-Z]{2,3}>|[^]/gu) || []) addChar({ ch });
+  markup.endWord();
+}
 
 // ---------- decoder ----------
 // Two decoders hear the same sound (Richard, 27 Dec 2026). The neural one of DX Station (deepcw/, 17 MB, loaded at the
-// first Luister) writes the text. The classic one always runs along for speed, tone and level, and writes the text while
+// first Luisteren) writes the text. The classic one always runs along for speed, tone and level, and writes the text while
 // the other is loading or when it cannot run here (old phone, no network, too slow).
 let neural = null;
 let neuralOn = false; // true: the neural decoder writes the text
@@ -289,7 +305,7 @@ async function start() {
       await resumed;
       if (ctx.state !== 'running') await ctx.resume();
       src = ctx.createMediaStreamSource(stream);
-      for (const track of stream.getAudioTracks()) track.addEventListener('ended', () => stop(t('Microfoon gestopt: tik op Luister')));
+      for (const track of stream.getAudioTracks()) track.addEventListener('ended', () => stop(t('Microfoon gestopt: tik op Luisteren')));
     }
     step = 'decoder';
     await ctx.audioWorklet.addModule('js/cw-worklet.js');
@@ -352,7 +368,7 @@ async function start() {
       setNote(t('Geen microfoon gevonden.'));
     } else {
       setNote(t('Starten lukte niet ({stap}): {fout}', { stap: t(step), fout: (e && e.message) || e }));
-      $('note').title = t('Sluit andere apps die de microfoon gebruiken en tik opnieuw op Luister.');
+      $('note').title = t('Sluit andere apps die de microfoon gebruiken en tik opnieuw op Luisteren.');
     }
   }
 }
@@ -377,13 +393,18 @@ function cleanup() {
   wakeLock = null;
 }
 
+countVisit({ get, put });
 function stop(msg) {
   decoder.flush();
   if (neuralOn) neural.finish();
   cleanup();
   setGuess('');
+  markup.endWord();
+  led.status(null);
+  quality.reset();
+  $('sigword').textContent = '';
   setState(t('uit'));
-  $('go').textContent = t('Luister');
+  $('go').textContent = t('Luisteren');
   $('go').classList.remove('on');
   setNote(msg || t('Gestopt'));
 }
@@ -449,7 +470,7 @@ function sizeFall() {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   fall.width = Math.max(100, Math.round(r.width * dpr));
   fall.height = Math.max(40, Math.round(r.height * dpr));
-  fctx.fillStyle = '#05070c';
+  fctx.fillStyle = look.back;
   fctx.fillRect(0, 0, fall.width, fall.height);
   const axis = $('axis');
   axis.textContent = '';
@@ -459,26 +480,6 @@ function sizeFall() {
     s.textContent = f;
     axis.append(s);
   }
-}
-// dark blue -> blue -> amber -> white
-function color(v) {
-  v = Math.max(0, Math.min(1, v));
-  const stops = [
-    [0, 5, 7, 12],
-    [0.35, 20, 50, 120],
-    [0.65, 60, 150, 255],
-    [0.85, 255, 181, 71],
-    [1, 255, 250, 235],
-  ];
-  for (let i = 1; i < stops.length; i++) {
-    if (v <= stops[i][0]) {
-      const a = stops[i - 1];
-      const b = stops[i];
-      const k = (v - a[0]) / (b[0] - a[0]);
-      return [a[1] + k * (b[1] - a[1]), a[2] + k * (b[2] - a[2]), a[3] + k * (b[3] - a[3])];
-    }
-  }
-  return [255, 250, 235];
 }
 const xOf = (hz) => ((hz - FMIN) / (FMAX - FMIN)) * fall.width;
 function drawFall() {
@@ -506,7 +507,7 @@ function drawFall() {
   lo += 0.05 * (floor - lo);
   hi += 0.05 * (Math.min(top, floor + 45) - hi);
   for (let x = 0; x < w; x++) {
-    const [r, g, b] = color((vals[x] - lo - 3) / Math.max(10, hi - lo));
+    const [r, g, b] = fallColor(look.stops, (vals[x] - lo - 3) / Math.max(10, hi - lo));
     row.data.set([r, g, b, 255], x * 4);
   }
   fctx.putImageData(row, 0, 0);
@@ -516,8 +517,10 @@ function drawMarker() {
   const st = decoder.status;
   if (!st.pitch) return;
   const x = Math.round(xOf(st.pitch));
-  fctx.fillStyle = st.locked ? '#ffb547' : 'rgba(255,181,71,.6)';
+  fctx.fillStyle = look.mark;
+  fctx.globalAlpha = st.locked ? 1 : 0.6;
   fctx.fillRect(x - 1, 0, 2, 6);
+  fctx.globalAlpha = 1;
 }
 // the pitch from the settings: fixed (cfg.pitch) or automatic
 function applyPitch(hz) {
@@ -585,6 +588,11 @@ function tuneUpdate(s, now) {
   tuneShow(tSmooth, ref);
 }
 
+// ---------- signal quality ----------
+const led = createSignalLed();
+$('sigline').prepend(led.el);
+const quality = createQualityTracker();
+
 // ---------- display loop ----------
 let lastWpm = null;
 let lastMorseAt = 0;
@@ -607,6 +615,9 @@ function frame(now) {
   $('level').style.width = `${Math.round(s.level * 100)}%`;
   $('tone').classList.toggle('on', Boolean(s.toneOn));
   tuneUpdate(s, now);
+  led.status(s);
+  const word = t(quality.update(s.quality, s, now / 1000).word);
+  if ($('sigword').textContent !== word) $('sigword').textContent = word;
   if (s.morse) lastMorseAt = now;
   const note = signalNote(s, { quietSecs: (now - lastMorseAt) / 1000 });
   peakDb = inPeak > 0 ? Math.max(-120, 20 * Math.log10(inPeak)) : -120;
@@ -614,7 +625,7 @@ function frame(now) {
   // no sound coming in at all: say so instead of "alleen ruis"
   if (!demo && now - startedAt > 2500) {
     if (fed === 0) {
-      setNote(t('Geen geluid van de microfoon: tik Stop en Luister'));
+      setNote(t('Geen geluid van de microfoon: tik Stop en Luisteren'));
       return;
     }
     if (peakDb < -85) {
@@ -640,12 +651,14 @@ $('go').addEventListener('click', () => (running ? stop() : start()));
 $('rec').addEventListener('click', shareRecording);
 $('clear').addEventListener('click', () => {
   textEl.textContent = '';
+  markup.clear();
   saved = '';
   put('text', '');
   follow = true;
   jump.hidden = true;
 });
 function flash(btn, t) {
+  btn = btn.querySelector('span') || btn; // keep the icon
   const old = btn.textContent;
   btn.textContent = t;
   setTimeout(() => (btn.textContent = old), 1200);
@@ -684,6 +697,7 @@ function applyCfg() {
 $('cog').addEventListener('click', () => {
   showPitchCfg();
   $('lang').value = cfg.lang;
+  $('theme').value = cfg.theme;
   $('call').value = cfg.call;
   $('wake').checked = cfg.wake;
   $('showfall').checked = cfg.fall;
@@ -702,10 +716,17 @@ $('fs').querySelectorAll('[data-fs]').forEach((b) =>
     applyCfg();
   }),
 );
-$('call').addEventListener('input', () => {
-  cfg.call = $('call').value.trim().toUpperCase();
-  put('call', cfg.call);
+function setCall(c) {
+  cfg.call = c;
+  put('call', c);
   decoder.setVocabulary(() => (cfg.call ? [{ call: cfg.call, source: 'own' }] : []));
+}
+$('call').addEventListener('input', () => setCall($('call').value.trim().toUpperCase()));
+$('theme').addEventListener('change', () => {
+  cfg.theme = $('theme').value;
+  put('theme', cfg.theme);
+  look = applyTheme(cfg.theme);
+  if (cfg.fall) sizeFall(); // the old colours out of the waterfall
 });
 $('wake').addEventListener('change', () => {
   cfg.wake = $('wake').checked;
@@ -751,7 +772,8 @@ $('phz').addEventListener('change', () => {
 window.addEventListener('resize', () => cfg.fall && sizeFall());
 applyCfg();
 sizeFall();
-if (demo) setNote(t('Demo: tik op Luister'));
+if (!demo || location.hostname === 'localhost') initRegistration({ get, put, version: VERSION, call: cfg.call, onCall: (c) => !cfg.call && /\d.*[A-Z]$/.test(c) && setCall(c) });
+if (demo) setNote(t('Demo: tik op Luisteren'));
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 

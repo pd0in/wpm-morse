@@ -7,9 +7,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="WPM Morse">
-<meta name="theme-color" content="#0b0f17">
+<meta name="theme-color" content="#0e0f12">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="css/thema.css">
 <link rel="stylesheet" href="css/app.css">
 <title>WPM Morse by PD0IN</title>
 </head>
@@ -39,19 +40,22 @@
     <button type="button" class="chip" id="auto" hidden>Auto</button>
   </section>
 
-  <p class="note" id="note">Tik op <b>Luister</b> en houd de telefoon bij de luidspreker.</p>
+  <p class="note" id="note">Tik op <b>Luisteren</b> en houd de telefoon bij de luidspreker.</p>
 
   <section class="textbox">
     <div class="text" id="text" role="log" aria-live="off" data-placeholder="Hier verschijnt de tekst"></div>
     <button type="button" class="jump" id="jump" hidden>↓ nieuwste tekst</button>
   </section>
 
+  <!-- how well the station can be read, as in DX Station: red = weak, amber = fair, green = good -->
+  <div class="sigline" id="sigline"><span id="sigword"></span></div>
+
   <button class="update" id="update" type="button" hidden></button>
   <nav class="bar">
-    <button type="button" class="go" id="go">Luister</button>
-    <button type="button" id="clear" title="Tekst wissen">Wis</button>
-    <button type="button" id="copy" title="Tekst kopiëren">Kopieer</button>
-    <button type="button" id="share" title="Tekst delen">Deel</button>
+    <button type="button" class="go" id="go">Luisteren</button>
+    <button type="button" id="clear" title="Tekst wissen">CLS</button>
+    <button type="button" id="copy" title="Tekst kopiëren">Copy</button>
+    <button type="button" class="sharebtn" id="share" title="Tekst delen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M8 6.5 12 2.5l4 4M7 10H5v11h14V10h-2"/></svg><span>Share</span></button>
     <button type="button" id="cog" title="Instellingen" aria-label="Instellingen">⚙︎</button>
   </nav>
 
@@ -62,6 +66,10 @@
         <select id="lang"><option value="auto">Automatisch</option><option value="nl">Nederlands</option><option value="en">English</option></select>
       </label>
       <p class="hint">Automatisch is de taal van je telefoon: Nederlands, en anders Engels.</p>
+      <label class="row">Thema
+        <select id="theme"><option value="yaesu">Grijs en oranje</option><option value="zwartblauw">Zwart en blauw</option><option value="amber">Amber</option><option value="green">Groen</option><option value="ice">IJsblauw</option><option value="night">Nachtrood</option><option value="diepblauw">Diepblauw</option><option value="zeegroen">Zeegroen</option><option value="neon">Neon</option></select>
+      </label>
+      <p class="hint">De kleuren van DX Station. Nachtrood is voor een donkere kamer.</p>
       <label class="row">Lettergrootte
         <span class="seg" id="fs"><button type="button" data-fs="14">Small</button><button type="button" data-fs="18">Medium</button><button type="button" data-fs="24">Large</button></span>
       </label>
@@ -79,20 +87,43 @@
       <label class="row"><span>Waterval tonen</span><input type="checkbox" id="showfall"></label>
       <label class="row"><span>Prosigns als + = (in plaats van &lt;AR&gt; &lt;BT&gt;)</span><input type="checkbox" id="symbols"></label>
       <button type="button" class="recbtn" id="rec">Laatste 30 s geluid delen</button>
-      <p class="hint">Leest hij slecht? Laat hem luisteren tijdens het QSO, tik dan hierop en stuur het bestand (AirDrop) naar de Mac. Daar gaat precies hetzelfde geluid door de decoder.</p>
       <h3>Tips</h3>
       <ul class="hint">
+        <li>De lampjes onder de tekst laten zien hoe goed het station boven de ruis uitkomt: rood is zwak, geel matig, groen goed.</li>
+        <li>In de tekst: afkortingen zijn geel, calls onderstreept en je eigen call staat in een kader. Een golflijn betekent dat de call pas één keer gehoord is.</li>
         <li>Houd de microfoon dicht bij de luidspreker en zet de radio niet te hard: zuiver is beter dan luid.</li>
         <li>Een smal CW-filter (400–500 Hz) op de radio helpt, ruisonderdrukking (DNR) liever uit.</li>
         <li>Meer stations tegelijk? Tik in de waterval op het station dat je wilt lezen. <b>Auto</b> laat de decoder weer zelf zoeken.</li>
         <li>Op de iPhone stopt de microfoon als je de app wegveegt of het scherm op slot gaat.</li>
         <li>Geen toegang tot de microfoon? iPhone: Instellingen › Safari › Microfoon, of het aA-menu in de adresbalk.</li>
       </ul>
+      <div id="reg-info" hidden>
+        <h3>Aanmelding</h3>
+        <div class="row"><span id="reg-who"></span><span class="seg"><button type="button" id="reg-edit">Wijzigen</button></span></div>
+        <p class="hint"><a href="privacy.html" target="_blank" rel="noopener">Lees de privacyverklaring</a></p>
+      </div>
       <h3>Steun WPM Morse</h3>
       <p class="hint">WPM Morse is gratis. Vind je hem nuttig? Trakteer me dan op een kop koffie, een bier of een whisky. Dank je wel, en 73!</p>
       <a class="coffee-btn" href="https://buymeacoffee.com/pd0in" target="_blank" rel="noopener">☕ 🍺 🥃 Buy Me a Coffee</a>
       <p class="hint" id="ver"></p>
+      <p class="hint"><a href="privacy.html" target="_blank" rel="noopener">Privacy</a></p>
       <button class="close">Klaar</button>
+    </form>
+  </dialog>
+
+  <!-- registration (js/aanmelden.js), Richard, 30 Dec 2026 -->
+  <dialog id="reg">
+    <form id="reg-form" novalidate>
+      <h2>Welkom bij WPM Morse</h2>
+      <p class="hint">Vul je roepnaam en e-mailadres in, dan kun je beginnen. Je krijgt één mail om je adres te bevestigen; daar hoef je niet op te wachten.</p>
+      <label class="fld">Roepnaam<input id="reg-call" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="20" placeholder="PA1ABC"></label>
+      <p class="hint">Geen roepnaam? Vul SWL in.</p>
+      <label class="fld">E-mailadres<input id="reg-mail" type="email" inputmode="email" autocomplete="email" spellcheck="false" maxlength="120" placeholder="jij@voorbeeld.nl"></label>
+      <label class="chk"><input type="checkbox" id="reg-month"><span>Meld ongeveer eens per maand dat ik WPM Morse gebruik (mag je leeg laten)</span></label>
+      <p class="hint">Richard (PD0IN) bewaart deze gegevens om te weten wie zijn programma's gebruikt. <a href="privacy.html" target="_blank" rel="noopener">Lees de privacyverklaring</a></p>
+      <p class="err" id="reg-err" role="alert"></p>
+      <button class="close">Verder</button>
+      <button type="button" class="recbtn" id="reg-cancel" hidden>Annuleren</button>
     </form>
   </dialog>
 

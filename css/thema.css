@@ -1,0 +1,250 @@
+/* Made by proef/maak-themas.mjs from the transceiver panel of DX Station; do not edit by hand.
+   amber = accent, on = text on a lit key, rx = received text, fall/scope = waterfall. */
+:root,
+:root[data-theme="yaesu"] {
+  --bg: #0e0f12;
+  --panel: #17191d;
+  --line: #2a2d33;
+  --text: #e6e8eb;
+  --dim: #8a909b;
+  --amber: #ffa21a;
+  --key: #ffb73f;
+  --on: #1c1200;
+  --k-top: #34373c;
+  --k-bot: #111214;
+  --k-text: #f4f5f7;
+  --lcd-bg: #000;
+  --lcd-line: #2c3138;
+  --lcd-text: #f5f7fa;
+  --lcd-label: #8e949e;
+  --red: #ff5c5c;
+  --on-red: #1a0505;
+  --strong: #ffffff;
+  --rx: #8ef0a6;
+  --cw-abbr: #ffcf5a;
+  --cw-call: #ffffff;
+  --cw-me: #ff8a5c;
+  --fix: #7faaff;
+  --fall: #000000;
+  --scope: #2f7bff;
+}
+:root[data-theme="zwartblauw"] {
+  --bg: #08090a;
+  --panel: #111214;
+  --line: #24272c;
+  --text: #eceef2;
+  --dim: #8b929c;
+  --amber: #ffae2b;
+  --key: #ffbb4a;
+  --on: #1c1100;
+  --k-top: #34373c;
+  --k-bot: #111214;
+  --k-text: #f4f5f7;
+  --lcd-bg: #000;
+  --lcd-line: #2a2d33;
+  --lcd-text: #ffffff;
+  --lcd-label: #4a8dff;
+  --red: #ff5c5c;
+  --on-red: #1a0505;
+  --strong: #ffffff;
+  --rx: #8ef0a6;
+  --cw-abbr: #ffcf5a;
+  --cw-call: #ffffff;
+  --cw-me: #ff8a5c;
+  --fix: #7faaff;
+  --fall: #000000;
+  --scope: #4a8dff;
+}
+:root[data-theme="amber"] {
+  --bg: #0c0a07;
+  --panel: #151109;
+  --line: #33291a;
+  --text: #f0d9a8;
+  --dim: #9a8456;
+  --amber: #ffb000;
+  --key: #ffc233;
+  --on: #1c1200;
+  --k-top: #3c3223;
+  --k-bot: #261f14;
+  --k-text: #f0d9a8;
+  --lcd-bg: #120c00;
+  --lcd-line: #4a3a14;
+  --lcd-text: #ffb000;
+  --lcd-label: #a87a1c;
+  --red: #ff5c5c;
+  --on-red: #1a0505;
+  --strong: #ffffff;
+  --rx: #8ef0a6;
+  --cw-abbr: #ffcf5a;
+  --cw-call: #ffffff;
+  --cw-me: #ff8a5c;
+  --fix: #7faaff;
+  --fall: #0a0700;
+  --scope: #d99200;
+}
+:root[data-theme="green"] {
+  --bg: #060b07;
+  --panel: #0c140e;
+  --line: #1d3322;
+  --text: #c8f0d0;
+  --dim: #6f9a78;
+  --amber: #3dff7a;
+  --key: #5cff92;
+  --on: #1c1200;
+  --k-top: #233c2a;
+  --k-bot: #142619;
+  --k-text: #c8f0d0;
+  --lcd-bg: #001207;
+  --lcd-line: #14472a;
+  --lcd-text: #3dff7a;
+  --lcd-label: #2fa85a;
+  --red: #ff5c5c;
+  --on-red: #1a0505;
+  --strong: #ffffff;
+  --rx: #8ef0a6;
+  --cw-abbr: #ffcf5a;
+  --cw-call: #ffffff;
+  --cw-me: #ff8a5c;
+  --fix: #7faaff;
+  --fall: #000a04;
+  --scope: #2fd968;
+}
+:root[data-theme="ice"] {
+  --bg: #070a0e;
+  --panel: #0e141b;
+  --line: #1f2c3a;
+  --text: #d6ecff;
+  --dim: #7891aa;
+  --amber: #7fd4ff;
+  --key: #a3e2ff;
+  --on: #1c1200;
+  --k-top: #26354a;
+  --k-bot: #17202e;
+  --k-text: #d6ecff;
+  --lcd-bg: #000a14;
+  --lcd-line: #1c3a5a;
+  --lcd-text: #7fd4ff;
+  --lcd-label: #4f97c2;
+  --red: #ff5c5c;
+  --on-red: #1a0505;
+  --strong: #ffffff;
+  --rx: #8ef0a6;
+  --cw-abbr: #ffcf5a;
+  --cw-call: #ffffff;
+  --cw-me: #ff8a5c;
+  --fix: #7faaff;
+  --fall: #00070d;
+  --scope: #5ab8e8;
+}
+:root[data-theme="night"] {
+  --bg: #050000;
+  --panel: #0d0202;
+  --line: #2a0b0a;
+  --text: #cf4f48;
+  --dim: #c84e48;
+  --amber: #e03127;
+  --key: #92211a;
+  --on: #ffd9d5;
+  --k-top: #2a0d0b;
+  --k-bot: #1a0807;
+  --k-text: #db544c;
+  --lcd-bg: #000;
+  --lcd-line: #3a100e;
+  --lcd-text: #d93a2f;
+  --lcd-label: #d44039;
+  --red: #e0483c;
+  --on-red: #050000;
+  --strong: #ffb0a8;
+  --rx: #e0605a;
+  --cw-abbr: #ff8076;
+  --cw-call: #ffb0a8;
+  --cw-me: #ff9088;
+  --fix: #ff7a70;
+  --fall: #030000;
+  --scope: #a02820;
+}
+:root[data-theme="diepblauw"] {
+  --bg: #0a0d12;
+  --panel: #111720;
+  --line: #233042;
+  --text: #e9eef5;
+  --dim: #8796aa;
+  --amber: #39a3ff;
+  --key: #5ab6ff;
+  --on: #00142a;
+  --k-top: #26303e;
+  --k-bot: #18202b;
+  --k-text: #e9eef5;
+  --lcd-bg: linear-gradient(180deg, #02060d, #071426);
+  --lcd-line: #1d3555;
+  --lcd-text: #ffffff;
+  --lcd-label: #7fb6ff;
+  --red: #ff5c5c;
+  --on-red: #1a0505;
+  --strong: #ffffff;
+  --rx: #8ef0a6;
+  --cw-abbr: #ffcf5a;
+  --cw-call: #ffffff;
+  --cw-me: #ff8a5c;
+  --fix: #7faaff;
+  --fall: #02060d;
+  --scope: #39a3ff;
+}
+:root[data-theme="zeegroen"] {
+  --bg: #0b0f0f;
+  --panel: #131a1a;
+  --line: #243333;
+  --text: #e6f0ef;
+  --dim: #86a09d;
+  --amber: #22c7aa;
+  --key: #3fdcc0;
+  --on: #00201a;
+  --k-top: #263231;
+  --k-bot: #182221;
+  --k-text: #e6f0ef;
+  --lcd-bg: linear-gradient(180deg, #040909, #0a1a19);
+  --lcd-line: #1d3b38;
+  --lcd-text: #ffffff;
+  --lcd-label: #6fd8c6;
+  --red: #ff5c5c;
+  --on-red: #1a0505;
+  --strong: #ffffff;
+  --rx: #8ef0a6;
+  --cw-abbr: #ffcf5a;
+  --cw-call: #ffffff;
+  --cw-me: #ff8a5c;
+  --fix: #7faaff;
+  --fall: #040909;
+  --scope: #22c7aa;
+}
+:root[data-theme="neon"] {
+  --bg: #000000;
+  --panel: #0b0d14;
+  --line: #1f2433;
+  --text: #e9ecf2;
+  --dim: #9aa3b5;
+  --amber: #00e5ff;
+  --key: #2af0ff;
+  --on: #00161a;
+  --k-top: #141826;
+  --k-bot: #0b0d14;
+  --k-text: #e9ecf2;
+  --lcd-bg: #02030a;
+  --lcd-line: #00e5ff;
+  --lcd-text: #e9fbff;
+  --lcd-label: #7fdfee;
+  --red: #ff5c5c;
+  --on-red: #1a0505;
+  --strong: #ffffff;
+  --rx: #8ef0a6;
+  --cw-abbr: #ffcf5a;
+  --cw-call: #ffffff;
+  --cw-me: #ff8a5c;
+  --fix: #7faaff;
+  --fall: #000000;
+  --scope: #00e5ff;
+}
+:root { color-scheme: dark; }
+/* Neon: light only on lines and keys, nothing blinks */
+:root[data-theme="neon"] .stat { box-shadow: 0 0 18px -10px var(--amber); }
+:root[data-theme="neon"] .bar .go { box-shadow: 0 0 14px -4px var(--key); }

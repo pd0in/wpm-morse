@@ -254,6 +254,7 @@ export class CwDecoder {
       toneOn: this.on,
       // Morse heard: by the fast decoder, or the Viterbi decoder is reading a weak station
       morse: this.gate || Boolean(this.vit && this.vit.done <= this.vit.sureUntil),
+      quality: { marks: this.qMarks || [], gaps: this.qGaps || [], dot: this.dot || null, now: (this.blk || 0) * (this.blockDur || 0.005) },
       // the strongest steady tone of the last 1.5 s (Hz), for a tuning indicator; null when none stands out
       toneHz: this.toneHz !== null && (this.blk - this.toneBlk) * (this.blockDur || 0.005) < 1.5 ? Math.round(this.toneHz) : null,
       locked: this.lock !== null,
@@ -298,6 +299,8 @@ export class CwDecoder {
     this.marksSinceQuiet = 0; // P4
     this.gate = false; // true once the signal proved to be Morse
     this.pending = []; // characters held back while the gate is closed
+    this.qMarks = []; // the last marks {dur, level, at (s)} and spaces (s), for the signal line (cw-signal.js; as in DX Station)
+    this.qGaps = [];
     this.lastMarkBlk = -1e9;
     this.markAvg = 0; // recent mark level (in q) of the station being read
     this.peak = 0;
@@ -715,6 +718,8 @@ export class CwDecoder {
       if (this.onElement) this.onElement({ on: true, dur: raw + EDGE_BIAS * this.blockDur });
       this.curLevel.push(level);
       this.lastLevel = level;
+      this.qMarks.push({ dur: raw + EDGE_BIAS * this.blockDur, level, at: atBlock * this.blockDur });
+      if (this.qMarks.length > 40) this.qMarks.shift();
       // Does this mark keep the gate open? A weak mark far below the station we were reading is noise in the passband
       // (24 Nov 2026, "CQ LP OM2VL" at 7004 kHz: after the station stopped, a narrow filter and AGC release made noise
       // marks of 2-3 times the noise level, each one pushing the 3 s gate hold on, so the gate stayed open for 8 s and
@@ -731,6 +736,10 @@ export class CwDecoder {
       this.spaceStart = this.runStart;
       this.spaceStage = this.stage;
       if (this.onElement && this.history.length) this.onElement({ on: false, dur: Math.max(0, raw - EDGE_BIAS * this.blockDur) });
+      if (this.history.length) {
+        this.qGaps.push(Math.max(0, raw - EDGE_BIAS * this.blockDur));
+        if (this.qGaps.length > 40) this.qGaps.shift();
+      }
       this.#spaceEnd(Math.max(0, raw - EDGE_BIAS * this.blockDur));
     }
     this.markSum = 0;
