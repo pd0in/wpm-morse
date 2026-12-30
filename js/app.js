@@ -10,7 +10,7 @@ import { signalNote, wpmDisplay } from './cw-signal.js';
 import { createTextEngine, USER_ENGINE } from './cw-engine-choice.js'; // the neural decoder of DX Station (its own worker)
 import { createFront } from './cw-front.js'; // de-reverb + level front end for the microphone (proef/ has the measurements)
 
-const VERSION = '2.6 (27 dec 2026)';
+const VERSION = '2.6.1 (29 dec 2026)';
 const FMIN = 250; // Hz shown in the waterfall; the decoder looks for a tone between 300 and 1100 Hz by itself
 const FMAX = 1150;
 const KEY = 'cwoor.';
