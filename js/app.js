@@ -8,9 +8,10 @@
 import { CwDecoder, textToElements } from './cw-decoder.js';
 import { signalNote, wpmDisplay } from './cw-signal.js';
 import { createTextEngine, USER_ENGINE } from './cw-engine-choice.js'; // the neural decoder of DX Station (its own worker)
+import { pickLang, setLang, t, translatePage } from './taal.js'; // Dutch / English
 import { createFront } from './cw-front.js'; // de-reverb + level front end for the microphone (proef/ has the measurements)
 
-const VERSION = '2.6.1 (29 dec 2026)';
+const VERSION = '2.7 (30 dec 2026)';
 const FMIN = 250; // Hz shown in the waterfall; the decoder looks for a tone between 300 and 1100 Hz by itself
 const FMAX = 1150;
 const KEY = 'cwoor.';
@@ -38,8 +39,14 @@ const cfg = {
   wake: get('wake', true),
   fall: get('fall', true),
   symbols: get('symbols', false),
+  lang: get('lang', 'auto'), // 'auto' = the language of the phone
   pitch: get('pitch', 0), // 0 = automatic, else the radio's CW pitch in Hz (19 Nov 2026)
 };
+
+const lang = pickLang(cfg.lang, navigator.languages || [navigator.language]);
+setLang(lang);
+document.documentElement.lang = lang;
+translatePage(document.body);
 
 // ---------- text view ----------
 const textEl = $('text');
@@ -224,7 +231,7 @@ function wavBlob(samples, sampleRate) {
 }
 async function shareRecording() {
   const btn = $('rec');
-  if (!ring || (!ringFull && ringPos === 0)) return flash(btn, 'Nog geen geluid gehoord');
+  if (!ring || (!ringFull && ringPos === 0)) return flash(btn, t('Nog geen geluid gehoord'));
   const out = ringFull ? new Float32Array(ring.length) : ring.slice(0, ringPos);
   if (ringFull) {
     out.set(ring.subarray(ringPos), 0);
@@ -252,8 +259,8 @@ async function shareRecording() {
 async function start() {
   if (running) return;
   if (!demo && !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) {
-    setState('fout', 'err');
-    setNote('Geen microfoon in deze browser');
+    setState(t('fout'), 'err');
+    setNote(t('Geen microfoon in deze browser'));
     return;
   }
   let step = 'geluidsverwerking';
@@ -282,7 +289,7 @@ async function start() {
       await resumed;
       if (ctx.state !== 'running') await ctx.resume();
       src = ctx.createMediaStreamSource(stream);
-      for (const t of stream.getAudioTracks()) t.addEventListener('ended', () => stop('Microfoon gestopt: tik op Luister'));
+      for (const track of stream.getAudioTracks()) track.addEventListener('ended', () => stop(t('Microfoon gestopt: tik op Luister')));
     }
     step = 'decoder';
     await ctx.audioWorklet.addModule('js/cw-worklet.js');
@@ -328,8 +335,8 @@ async function start() {
     decoder.resync();
     startNeural();
     running = true;
-    setState(demo ? 'demo' : 'luistert', 'on');
-    if (!demo && !rawMic) setNote('Let op: microfoon met ruisonderdrukking');
+    setState(demo ? 'demo' : t('luistert'), 'on');
+    if (!demo && !rawMic) setNote(t('Let op: microfoon met ruisonderdrukking'));
     $('go').textContent = 'Stop';
     $('go').classList.add('on');
     if (cfg.wake) keepAwake();
@@ -337,15 +344,15 @@ async function start() {
     startedAt = performance.now();
   } catch (e) {
     cleanup();
-    setState('fout', 'err');
+    setState(t('fout'), 'err');
     const name = e && e.name;
     if (name === 'NotAllowedError' || name === 'SecurityError') {
-      setNote('Geen toegang tot de microfoon (zie ⚙︎ › Tips)');
+      setNote(t('Geen toegang tot de microfoon (zie ⚙︎ › Tips)'));
     } else if (name === 'NotFoundError') {
-      setNote('Geen microfoon gevonden.');
+      setNote(t('Geen microfoon gevonden.'));
     } else {
-      setNote(`Starten lukte niet (${step}): ${(e && e.message) || e}`);
-      $('note').title = 'Sluit andere apps die de microfoon gebruiken en tik opnieuw op Luister.';
+      setNote(t('Starten lukte niet ({stap}): {fout}', { stap: t(step), fout: (e && e.message) || e }));
+      $('note').title = t('Sluit andere apps die de microfoon gebruiken en tik opnieuw op Luister.');
     }
   }
 }
@@ -375,10 +382,10 @@ function stop(msg) {
   if (neuralOn) neural.finish();
   cleanup();
   setGuess('');
-  setState('uit');
-  $('go').textContent = 'Luister';
+  setState(t('uit'));
+  $('go').textContent = t('Luister');
   $('go').classList.remove('on');
-  setNote(msg || 'Gestopt');
+  setNote(msg || t('Gestopt'));
 }
 
 async function keepAwake() {
@@ -523,14 +530,14 @@ fall.addEventListener('click', (e) => {
   const r = fall.getBoundingClientRect();
   const hz = Math.round(FMIN + ((e.clientX - r.left) / r.width) * (FMAX - FMIN));
   applyPitch(hz);
-  $('auto').textContent = cfg.pitch ? `Terug naar ${cfg.pitch} Hz` : 'Auto';
+  $('auto').textContent = cfg.pitch ? t('Terug naar {hz} Hz', { hz: cfg.pitch }) : 'Auto';
   $('auto').hidden = false;
-  setNote(`Vast op ${hz} Hz`);
+  setNote(t('Vast op {hz} Hz', { hz }));
 });
 $('auto').addEventListener('click', () => {
   applyPitch(cfg.pitch);
   $('auto').hidden = true;
-  setNote(cfg.pitch ? `Vast op ${cfg.pitch} Hz` : 'Toon: automatisch');
+  setNote(cfg.pitch ? t('Vast op {hz} Hz', { hz: cfg.pitch }) : t('Toon: automatisch'));
 });
 
 // ---------- tuning indicator (as in DX Station: 13 bars of 25 Hz, the middle one green = on your pitch) ----------
@@ -559,7 +566,7 @@ function tuneShow(offset, ref) {
     bars[idx].classList.toggle('far', Math.abs(offset) > half * TUNE_STEP + TUNE_STEP / 2);
   }
   $('tune').classList.toggle('hit', idx === half);
-  $('tn-lbl').textContent = offset === null ? `${ref} Hz` : idx === half ? `op ${ref} Hz` : `${offset > 0 ? '+' : '−'}${Math.abs(Math.round(offset))} Hz`;
+  $('tn-lbl').textContent = offset === null ? `${ref} Hz` : idx === half ? t('op {hz} Hz', { hz: ref }) : `${offset > 0 ? '+' : '−'}${Math.abs(Math.round(offset))} Hz`;
 }
 function tuneUpdate(s, now) {
   const ref = s.locked ? s.pitch : null;
@@ -595,7 +602,7 @@ function frame(now) {
   $('wpm').textContent = wd.text;
   $('wpm').classList.toggle('stale', wd.stale);
   $('pitch').textContent = s.pitch || s.toneHz || '---';
-  $('pitch-l').textContent = s.locked ? 'Hz vast' : 'Hz auto';
+  $('pitch-l').textContent = s.locked ? t('Hz vast') : 'Hz auto';
   $('snr').textContent = s.snrDb ? Math.round(s.snrDb) : '--';
   $('level').style.width = `${Math.round(s.level * 100)}%`;
   $('tone').classList.toggle('on', Boolean(s.toneOn));
@@ -607,18 +614,18 @@ function frame(now) {
   // no sound coming in at all: say so instead of "alleen ruis"
   if (!demo && now - startedAt > 2500) {
     if (fed === 0) {
-      setNote('Geen geluid van de microfoon: tik Stop en Luister');
+      setNote(t('Geen geluid van de microfoon: tik Stop en Luister'));
       return;
     }
     if (peakDb < -85) {
-      setNote('Microfoon stil: andere app of AirPods?');
+      setNote(t('Microfoon stil: andere app of AirPods?'));
       return;
     }
   }
   if (now < Number($('note').dataset.hold || 0)) return;
   // one short line, no explanations, so the text below never moves (Richard, 19 Nov 2026)
-  if (note.kind === 'morse') setNote('Morse gehoord', 'morse');
-  else setNote('Geen morse, alleen ruis');
+  if (note.kind === 'morse') setNote(t('Morse gehoord'), 'morse');
+  else setNote(t('Geen morse, alleen ruis'));
 }
 requestAnimationFrame(frame);
 
@@ -646,14 +653,14 @@ function flash(btn, t) {
 $('copy').addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(plainText());
-    flash($('copy'), 'Gekopieerd');
+    flash($('copy'), t('Gekopieerd'));
   } catch {
-    flash($('copy'), 'Lukt niet');
+    flash($('copy'), t('Lukt niet'));
   }
 });
 $('share').addEventListener('click', async () => {
   const text = plainText();
-  if (!text) return flash($('share'), 'Leeg');
+  if (!text) return flash($('share'), t('Leeg'));
   if (navigator.share) {
     try {
       await navigator.share({ title: 'WPM Morse by PD0IN', text });
@@ -662,7 +669,7 @@ $('share').addEventListener('click', async () => {
     }
   } else {
     await navigator.clipboard.writeText(text).catch(() => {});
-    flash($('share'), 'Gekopieerd');
+    flash($('share'), t('Gekopieerd'));
   }
 });
 
@@ -676,14 +683,15 @@ function applyCfg() {
 }
 $('cog').addEventListener('click', () => {
   showPitchCfg();
+  $('lang').value = cfg.lang;
   $('call').value = cfg.call;
   $('wake').checked = cfg.wake;
   $('showfall').checked = cfg.fall;
   $('symbols').checked = cfg.symbols;
   const time = neural && neural.takeTime();
-  const reading = time ? ` Lezen: ${time.avg} ms per keer (hoogstens ${time.max}).` : neuralError ? ` Reservedecoder: ${neuralError}.` : '';
-  const diag = running ? ` Audio: ${ctx.state}, ${ctx.sampleRate} Hz, ${Math.round(fed / ctx.sampleRate)} s gelezen, piek ${Math.round(peakDb)} dBFS, microfoon ${rawMic ? 'zuiver' : 'met bewerking'}.` : '';
-  $('ver').textContent = `WPM Morse by PD0IN ${VERSION}. Decoder uit DX Station V3.${diag}${reading}`;
+  const reading = time ? ` ${t('Lezen: {avg} ms per keer (hoogstens {max}).', time)}` : neuralError ? ` ${t('Reservedecoder: {fout}.', { fout: /traag/.test(neuralError) ? t('telefoon te traag') : neuralError })}` : '';
+  const diag = running ? ` ${t('Audio: {staat}, {hz} Hz, {s} s gelezen, piek {db} dBFS, microfoon {mic}.', { staat: ctx.state, hz: ctx.sampleRate, s: Math.round(fed / ctx.sampleRate), db: Math.round(peakDb), mic: t(rawMic ? 'zuiver' : 'met bewerking') })}` : '';
+  $('ver').textContent = `WPM Morse by PD0IN ${VERSION}. ${t('Decoder uit DX Station V3.')}${diag}${reading}`;
   dlg.showModal();
 });
 // Small / Medium / Large (Richard, 18 Nov 2026)
@@ -743,7 +751,7 @@ $('phz').addEventListener('change', () => {
 window.addEventListener('resize', () => cfg.fall && sizeFall());
 applyCfg();
 sizeFall();
-if (demo) setNote('Demo: tik op Luister');
+if (demo) setNote(t('Demo: tik op Luister'));
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 
@@ -770,13 +778,19 @@ async function checkUpdate() {
       put('reloadedFor', v);
       return reloadNow();
     }
-    $('update').textContent = `Nieuwe versie ${v}: tik om bij te werken`;
+    $('update').textContent = t('Nieuwe versie {v}: tik om bij te werken', { v });
     $('update').hidden = false;
   } catch {
     /* offline or no answer: the next time */
   }
 }
 $('update').addEventListener('click', () => {
+  if (running) stop();
+  reloadNow();
+});
+// another language: the app starts again in it (the text is kept)
+$('lang').addEventListener('change', () => {
+  put('lang', $('lang').value);
   if (running) stop();
   reloadNow();
 });

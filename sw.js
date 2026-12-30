@@ -1,6 +1,6 @@
 // WPM Morse Decoder works offline: online always the newest version (a copy is kept), offline the copy.
-const CACHE = 'cwoor-v20';
-const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/cw-decoder.js', 'js/cw-decoder-tables.js', 'js/cw-viterbi.js', 'js/cw-context.js', 'js/cw-front.js',
+const CACHE = 'cwoor-v21';
+const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/taal.js', 'js/cw-decoder.js', 'js/cw-decoder-tables.js', 'js/cw-viterbi.js', 'js/cw-context.js', 'js/cw-front.js',
   'js/cw-signal.js', 'js/cw-engine-choice.js', 'js/cw-worklet.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 // The neural decoder (17 MB) has its own cache, filled at the first Luister and then used without asking the network, so
 // an app update does not download it again. New files in deepcw/: change this name.

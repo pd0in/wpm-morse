@@ -127,3 +127,8 @@ ul.hint li { margin: 4px 0; }
 /* new version while listening: tap to update (app.js checkUpdate) */
 .update { margin: 6px 12px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--green); background: var(--panel); color: var(--green); font-size: 15px; }
 .update[hidden] { display: none; }
+
+/* Buy Me a Coffee (Richard, 30 Dec 2026): a cup in the top bar and a button in the settings */
+.coffee { margin-left: auto; margin-right: 8px; min-width: 40px; min-height: 40px; display: grid; place-items: center; font-size: 20px; text-decoration: none; border-radius: 99px; border: 1px solid var(--line); background: var(--panel); }
+.coffee-btn { display: block; padding: 13px; border-radius: 12px; background: var(--amber); color: #1a1002; font-weight: 700; text-align: center; text-decoration: none; }
+.row select { padding: 9px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: 600 16px system-ui; }

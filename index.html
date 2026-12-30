@@ -18,6 +18,7 @@
        microphone, finds the tone and reads the morse. The decoder files in js/ are copies of ~/SatTrack/web/js. -->
   <header class="top">
     <div class="brand"><b>WPM Morse</b><span>by PD0IN · decoder van DX Station</span></div>
+    <a class="coffee" href="https://buymeacoffee.com/pd0in" target="_blank" rel="noopener" title="Trakteer me op een kop koffie, een bier of een whisky" aria-label="Buy Me a Coffee: steun WPM Morse">☕</a>
     <div class="state" id="state">uit</div>
   </header>
 
@@ -57,6 +58,10 @@
   <dialog id="settings">
     <form method="dialog">
       <h2>Instellingen</h2>
+      <label class="row">Taal
+        <select id="lang"><option value="auto">Automatisch</option><option value="nl">Nederlands</option><option value="en">English</option></select>
+      </label>
+      <p class="hint">Automatisch is de taal van je telefoon: Nederlands, en anders Engels.</p>
       <label class="row">Lettergrootte
         <span class="seg" id="fs"><button type="button" data-fs="14">Small</button><button type="button" data-fs="18">Medium</button><button type="button" data-fs="24">Large</button></span>
       </label>
@@ -83,6 +88,9 @@
         <li>Op de iPhone stopt de microfoon als je de app wegveegt of het scherm op slot gaat.</li>
         <li>Geen toegang tot de microfoon? iPhone: Instellingen › Safari › Microfoon, of het aA-menu in de adresbalk.</li>
       </ul>
+      <h3>Steun WPM Morse</h3>
+      <p class="hint">WPM Morse is gratis. Vind je hem nuttig? Trakteer me dan op een kop koffie, een bier of een whisky. Dank je wel, en 73!</p>
+      <a class="coffee-btn" href="https://buymeacoffee.com/pd0in" target="_blank" rel="noopener">☕ 🍺 🥃 Buy Me a Coffee</a>
       <p class="hint" id="ver"></p>
       <button class="close">Klaar</button>
     </form>
